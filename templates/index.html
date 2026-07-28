@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Embeddings & Vector Databases Explorer (Qdrant)</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Plotly.js for 3D/2D Charts -->
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <style>
+        :root {
+            --bg-dark: #070a13;
+            --bg-card: rgba(15, 23, 42, 0.65);
+            --border-card: rgba(255, 255, 255, 0.08);
+            --primary: #8b5cf6; /* Violet */
+            --primary-glow: rgba(139, 92, 246, 0.4);
+            --secondary: #06b6d4; /* Cyan */
+            --secondary-glow: rgba(6, 182, 212, 0.4);
+            --text-main: #f3f4f6;
+            --text-muted: #94a3b8;
+            --accent-green: #10b981;
+            --accent-red: #f43f5e;
+            --glow-color: rgba(99, 102, 241, 0.15);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.18) 0px, transparent 40%),
+                radial-gradient(at 100% 100%, rgba(6, 182, 212, 0.18) 0px, transparent 40%),
+                radial-gradient(at 50% 50%, rgba(99, 102, 241, 0.08) 0px, transparent 60%);
+            background-attachment: fixed;
+        }
+
+        /* Ambient glowing circles */
+        .ambient-glow {
+            position: absolute;
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            background: var(--primary);
+            filter: blur(150px);
+            opacity: 0.15;
+            z-index: -1;
+            pointer-events: none;
+            animation: floatGlow 20s infinite ease-in-out alternate;
+        }
+
+        @keyframes floatGlow {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(100px, 50px) scale(1.2); }
+        }
+
+        header {
+            border-bottom: 1px solid var(--border-card);
+            backdrop-filter: blur(16px);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(7, 10, 19, 0.75);
+        }
+
+        .header-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 1.2rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo-section h1 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.6rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--secondary) 0%, var(--primary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .db-status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.85rem;
+            padding: 0.5rem 1rem;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-card);
+            border-radius: 50px;
+            transition: all 0.3s ease;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: var(--text-muted);
+            position: relative;
+        }
+
+        .status-dot.online {
+            background-color: var(--accent-green);
+            box-shadow: 0 0 10px var(--accent-green);
+        }
+
+        .status-dot.online::after {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: var(--accent-green);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.8; }
+            100% { transform: scale(2.2); opacity: 0; }
+        }
+
+        main {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 2rem;
+        }
+
+        @media (max-width: 1100px) {
+            main {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 20px;
+            padding: 1.8rem;
+            backdrop-filter: blur(20px);
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: transparent;
+            transition: all 0.3s ease;
+        }
+
+        .card.active-step::before {
+            background: linear-gradient(90deg, var(--secondary), var(--primary));
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(255, 255, 255, 0.15);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .card-title {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            color: #fff;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 0.6rem;
+        }
+
+        .card-title i {
+            color: var(--secondary);
+        }
+
+        .explanation-text {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            line-height: 1.6;
+            margin-bottom: 1.2rem;
+        }
+
+        .explanation-text strong {
+            color: #fff;
+        }
+
+        /* 2D Mini Sandbox Simulation */
+        .sandbox-container {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 12px;
+            border: 1px solid var(--border-card);
+            padding: 1rem;
+            margin-bottom: 1rem;
+            position: relative;
+        }
+
+        .sandbox-canvas-wrapper {
+            position: relative;
+            width: 100%;
+            height: 220px;
+            background: radial-gradient(circle, rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 16px 16px;
+            border-radius: 8px;
+            border: 1px dashed rgba(255,255,255,0.08);
+            overflow: hidden;
+        }
+
+        .sandbox-point {
+            position: absolute;
+            padding: 4px 8px;
+            background: rgba(139, 92, 246, 0.15);
+            border: 1px solid rgba(139, 92, 246, 0.4);
+            border-radius: 4px;
+            font-size: 0.7rem;
+            color: #d8b4fe;
+            transform: translate(-50%, -50%);
+            white-space: nowrap;
+            transition: all 0.8s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+            cursor: pointer;
+        }
+
+        .sandbox-point:hover {
+            background: var(--primary);
+            color: #fff;
+            z-index: 10;
+        }
+
+        .sandbox-point.vehicle {
+            background: rgba(6, 182, 212, 0.15);
+            border-color: rgba(6, 182, 212, 0.4);
+            color: #99f6e4;
+        }
+
+        .sandbox-point.vehicle:hover {
+            background: var(--secondary);
+            color: #fff;
+        }
+
+        .sandbox-point.interactive-query {
+            background: #fff;
+            color: #000;
+            font-weight: bold;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+            animation: queryPulse 2s infinite ease-in-out;
+        }
+
+        @keyframes queryPulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -50%) scale(1.1); }
+        }
+
+        .badge-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .badge {
+            font-size: 0.75rem;
+            padding: 0.3rem 0.6rem;
+            border-radius: 6px;
+            background: rgba(139, 92, 246, 0.12);
+            color: #d8b4fe;
+            border: 1px solid rgba(139, 92, 246, 0.2);
+            font-weight: 500;
+        }
+
+        /* Forms and Elements */
+        .form-group {
+            margin-bottom: 1.2rem;
+            position: relative;
+        }
+
+        label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            color: var(--text-main);
+            letter-spacing: 0.5px;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-card);
+            border-radius: 10px;
+            padding: 0.85rem;
+            color: #fff;
+            font-size: 0.9rem;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: var(--secondary);
+            background: rgba(255, 255, 255, 0.08);
+            box-shadow: 0 0 15px var(--secondary-glow);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            width: 100%;
+            background: linear-gradient(135deg, var(--secondary) 0%, var(--primary) 100%);
+            border: none;
+            border-radius: 10px;
+            color: #fff;
+            padding: 0.85rem 1.2rem;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px var(--primary-glow);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--border-card);
+            color: #fff;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.15);
+            box-shadow: none;
+        }
+
+        .btn-danger {
+            background: rgba(244, 63, 94, 0.15);
+            border: 1px solid rgba(244, 63, 94, 0.3);
+            color: #fda4af;
+        }
+
+        .btn-danger:hover {
+            background: rgba(244, 63, 94, 0.3);
+            box-shadow: 0 6px 20px rgba(244, 63, 94, 0.2);
+        }
+
+        .workspace {
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        .interactive-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+        }
+
+        @media (max-width: 800px) {
+            .interactive-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .vector-preview {
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 10px;
+            padding: 1.2rem;
+            font-family: monospace;
+            font-size: 0.82rem;
+            max-height: 120px;
+            overflow-y: auto;
+            color: var(--secondary);
+            border: 1px solid var(--border-card);
+            margin-top: 0.5rem;
+            box-shadow: inset 0 2px 8px rgba(0,0,0,0.5);
+        }
+
+        .step-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--secondary), var(--primary));
+            color: #fff;
+            font-size: 0.85rem;
+            font-weight: 700;
+            margin-right: 0.6rem;
+            box-shadow: 0 0 10px rgba(139, 92, 246, 0.4);
+        }
+
+        .plot-container {
+            width: 100%;
+            height: 600px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 12px;
+            border: 1px solid var(--border-card);
+            overflow: hidden;
+        }
+
+        /* Document list */
+        .doc-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+            max-height: 240px;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .doc-item {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 0.85rem;
+            border-radius: 10px;
+            font-size: 0.88rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        .doc-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+
+        .doc-text {
+            color: var(--text-main);
+            word-break: break-word;
+        }
+
+        /* Search hits styling */
+        .hit-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .hit-item {
+            background: rgba(6, 182, 212, 0.04);
+            border: 1px solid rgba(6, 182, 212, 0.15);
+            padding: 1.2rem;
+            border-radius: 12px;
+            position: relative;
+            animation: slideInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .hit-content {
+            flex: 1;
+            padding-right: 1rem;
+        }
+
+        .hit-score-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.3rem;
+        }
+
+        /* Custom progress radial gauge */
+        .gauge-score {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--secondary);
+        }
+
+        .gauge-bar-outer {
+            width: 80px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .gauge-bar-inner {
+            height: 100%;
+            background: linear-gradient(90deg, var(--secondary), var(--primary));
+            border-radius: 5px;
+            transition: width 1s ease-out;
+        }
+
+        .hit-text {
+            font-size: 0.92rem;
+            color: var(--text-main);
+            line-height: 1.5;
+        }
+
+        @keyframes slideInUp {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Preset tags */
+        .preset-badge {
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .preset-badge:hover {
+            background: var(--secondary);
+            color: #000;
+            border-color: var(--secondary);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Ambient background glows -->
+    <div class="ambient-glow" style="top: 10%; left: 10%;"></div>
+    <div class="ambient-glow" style="top: 60%; right: 10%; background: var(--secondary);"></div>
+
+    <header>
+        <div class="header-container">
+            <div class="logo-section">
+                <h1><i class="fa-solid fa-brain"></i> Embeddings Didáctico</h1>
+            </div>
+            <div class="db-status" id="db-status-container">
+                <span class="status-dot" id="status-dot"></span>
+                <span id="status-text">Conectando a Qdrant...</span>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <!-- SIDEBAR TUTORIAL & CONTROLS -->
+        <section class="sidebar">
+            
+            <!-- Sandbox 2D Explicativo -->
+            <div class="card active-step">
+                <h2 class="card-title"><i class="fa-solid fa-compass"></i> Simulación Semántica (2D)</h2>
+                <p class="explanation-text">
+                    Los conceptos similares están <strong>cerca en el espacio</strong>. Escribe una idea abajo y mira cómo se ubica en el mapa semántico interactivo de demostración.
+                </p>
+
+                <div class="sandbox-container">
+                    <div class="sandbox-canvas-wrapper" id="sandbox-canvas">
+                        <!-- Points populated via JS -->
+                        <div class="sandbox-point" style="top: 30%; left: 25%;">🐶 Perro</div>
+                        <div class="sandbox-point" style="top: 25%; left: 18%;">🐩 Cachorro</div>
+                        <div class="sandbox-point" style="top: 40%; left: 35%;">🐱 Gato</div>
+                        <div class="sandbox-point" style="top: 80%; left: 75%;" class="sandbox-point vehicle">🚗 Auto</div>
+                        <div class="sandbox-point" style="top: 85%; left: 82%;" class="sandbox-point vehicle">🏍️ Moto</div>
+                        <!-- Dynamic query point -->
+                        <div id="query-sandbox-point" class="sandbox-point interactive-query" style="display: none;">🎯 Tu idea</div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <input type="text" id="sandbox-input" placeholder="Ej. Gatito pequeño o Camión grande" onkeydown="if(event.key === 'Enter') simulateSandbox()">
+                </div>
+                <button class="btn btn-secondary" onclick="simulateSandbox()">
+                    <i class="fa-solid fa-map-location-dot"></i> Proyectar Idea en 2D
+                </button>
+            </div>
+
+            <!-- ¿Qué es un Vector/Embedding? -->
+            <div class="card">
+                <h2 class="card-title"><i class="fa-solid fa-graduation-cap"></i> ¿Qué es un Embedding?</h2>
+                <div class="explanation-text">
+                    Es una <strong>traducción de palabras a números</strong>. En lugar de buscar letras, el sistema busca por <strong>el concepto</strong>.
+                </div>
+                <div class="explanation-text">
+                    Nuestros cerebros relacionan "perro" y "hueso". El embedding logra que la computadora represente esa relación con coordenadas matemáticas.
+                </div>
+            </div>
+
+            <!-- Qdrant Connection Info -->
+            <div class="card">
+                <h2 class="card-title"><i class="fa-solid fa-database"></i> Base de Datos Vectorial</h2>
+                <div class="form-group">
+                    <label for="collection-select">Colección de Pruebas (Qdrant)</label>
+                    <select id="collection-select" onchange="loadDocuments()">
+                        <!-- Loaded dynamically -->
+                    </select>
+                </div>
+                <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+                    <button class="btn btn-danger" onclick="deleteCollection()">
+                        <i class="fa-solid fa-trash-can"></i> Borrar Todo
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- MAIN WORKSPACE WORKFLOW -->
+        <section class="workspace">
+            
+            <!-- Cards Grid: Vectorize and Store -->
+            <div class="interactive-grid">
+                
+                <!-- STEP 1: Vectorization -->
+                <div class="card active-step" id="step-1-card">
+                    <h2 class="card-title">
+                        <span class="step-num">1</span>
+                        <span>Ver un Vector en vivo</span>
+                    </h2>
+                    <p class="explanation-text">
+                        Escribe un texto. Veremos su representación en coordenadas numéricas de 384 dimensiones.
+                    </p>
+                    <div class="form-group">
+                        <textarea id="text-to-embed" rows="3" placeholder="Ej. Los astronautas exploran el espacio exterior"></textarea>
+                    </div>
+                    
+                    <div style="margin-bottom: 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem;">
+                        <span class="badge preset-badge" onclick="fillPreset(1, 'La manzana está deliciosa y dulce')">🍎 Fruta dulce</span>
+                        <span class="badge preset-badge" onclick="fillPreset(1, 'El cohete viaja a la órbita de Marte')">🚀 Astronomía</span>
+                    </div>
+
+                    <button class="btn" onclick="getEmbeddingPreview()">
+                        <i class="fa-solid fa-gears"></i> Generar Vector
+                    </button>
+                    <div id="embedding-preview-section" style="display: none; margin-top: 1rem;">
+                        <label>Embedding Resultante (Primeros 20 números):</label>
+                        <div class="vector-preview" id="vector-preview-box"></div>
+                    </div>
+                </div>
+
+                <!-- STEP 2: Save in DB -->
+                <div class="card" id="step-2-card">
+                    <h2 class="card-title">
+                        <span class="step-num">2</span>
+                        <span>Almacenar en Qdrant</span>
+                    </h2>
+                    <p class="explanation-text">
+                        Guarda oraciones temáticas para armar una mini-base de conocimiento semántico.
+                    </p>
+                    <div class="form-group">
+                        <textarea id="text-to-insert" rows="3" placeholder="Ej. El sol calienta el planeta Tierra durante el día"></textarea>
+                    </div>
+
+                    <div style="margin-bottom: 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem;">
+                        <span class="badge preset-badge" onclick="fillPreset(2, 'El gato duerme plácidamente en el sofá')">🐱 Gato durmiendo</span>
+                        <span class="badge preset-badge" onclick="fillPreset(2, 'El nuevo motor eléctrico tiene alta potencia')">⚡ Motor eléctrico</span>
+                    </div>
+
+                    <button class="btn" onclick="insertDocument()">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Guardar en Qdrant
+                    </button>
+
+                    <div style="margin-top: 1.5rem;">
+                        <label>Base de Conocimiento Actual:</label>
+                        <div class="doc-list" id="saved-docs-list">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- STEP 3: Semantic Search & Interactive Map -->
+            <div class="card" id="step-3-card">
+                <h2 class="card-title">
+                    <span class="step-num">3</span>
+                    <span>Búsqueda Semántica y Mapa de Vectores</span>
+                </h2>
+                <p class="explanation-text">
+                    Busca conceptos. Qdrant calculará la similitud semántica. Adicionalmente, graficaremos todos los vectores almacenados y tu búsqueda en un <strong>plano espacial 3D o 2D</strong>.
+                </p>
+
+                <!-- Top row: Search controls and hits -->
+                <div class="interactive-grid" style="margin-bottom: 2rem;">
+                    
+                    <!-- Search bar -->
+                    <div>
+                        <div class="form-group">
+                            <label for="search-query">¿Qué quieres buscar semánticamente?</label>
+                            <input type="text" id="search-query" placeholder="Ej. felinos durmiendo o energía eléctrica" onkeydown="if(event.key === 'Enter') searchSemantic()">
+                        </div>
+                        <button class="btn" onclick="searchSemantic()">
+                            <i class="fa-solid fa-magnifying-glass"></i> Buscar por Concepto
+                        </button>
+                    </div>
+
+                    <!-- Search hits list -->
+                    <div>
+                        <label>Resultados Ordenados por Cercanía:</label>
+                        <div class="hit-list" id="search-results-list" style="margin-top: 0.5rem;">
+                            <div style="color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 1.5rem 0;">
+                                Realiza una búsqueda semántica para activar el mapa tridimensional.
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Bottom row: Full-width Vector Plot -->
+                <div style="border-top: 1px solid rgba(255,255,255,0.05); padding-top: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <div>
+                            <h3 style="font-family: 'Space Grotesk', sans-serif; font-size: 1.1rem; color: #fff;">Mapa Vectorial Espacial Completo</h3>
+                            <p class="explanation-text" style="margin-bottom: 0;">Visualización reducida de vectores de alta dimensionalidad (384D) en tu espacio físico local.</p>
+                        </div>
+                        <div style="display: flex; gap: 0.5rem;">
+                            <button class="badge" onclick="switchPlotMode('3d')" style="cursor: pointer; background: var(--primary);">3D Plot</button>
+                            <button class="badge" onclick="switchPlotMode('2d')" style="cursor: pointer;">2D Plot</button>
+                        </div>
+                    </div>
+                    
+                    <div class="plot-container" id="plotly-chart"></div>
+                    
+                    <div class="explanation-text" style="font-size: 0.85rem; margin-top: 1rem; text-align: center; background: rgba(255,255,255,0.02); padding: 0.8rem; border-radius: 8px; border: 1px solid var(--border-card);">
+                        ⭐ <strong>Estrella Cyan:</strong> Tu búsqueda (Query). &nbsp;&nbsp;|&nbsp;&nbsp; 
+                        🟣 <strong>Esferas Púrpuras:</strong> Los documentos guardados en Qdrant. &nbsp;&nbsp;|&nbsp;&nbsp; 
+                        <em>(¡Arrastra para rotar en 3D, haz doble clic para restablecer la vista, o usa la rueda del mouse para hacer zoom!)</em>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        let currentPlotMode = '3d';
+        let lastProjections2D = [];
+        let lastProjections3D = [];
+
+        window.onload = function() {
+            checkHealth();
+            loadCollections();
+        };
+
+        function checkHealth() {
+            fetch('/api/health')
+                .then(r => r.json())
+                .then(data => {
+                    const dot = document.getElementById('status-dot');
+                    const text = document.getElementById('status-text');
+                    if (data.qdrant_connected) {
+                        dot.className = "status-dot online";
+                        text.innerText = "Qdrant Vector DB Conectado";
+                    } else {
+                        dot.className = "status-dot offline";
+                        text.innerText = "Docker Qdrant Desconectado";
+                    }
+                })
+                .catch(() => {
+                    const dot = document.getElementById('status-dot');
+                    const text = document.getElementById('status-text');
+                    dot.className = "status-dot offline";
+                    text.innerText = "Servidor Flask Desconectado";
+                });
+        }
+
+        function loadCollections() {
+            fetch('/api/collections')
+                .then(r => r.json())
+                .then(data => {
+                    const select = document.getElementById('collection-select');
+                    select.innerHTML = '';
+                    if (data.collections && data.collections.length > 0) {
+                        data.collections.forEach(col => {
+                            const opt = document.createElement('option');
+                            opt.value = col;
+                            opt.innerText = col;
+                            select.appendChild(opt);
+                        });
+                        // Automatically select coleccion_de_pruebas if exists
+                        const testCol = data.collections.find(c => c === 'coleccion_de_pruebas');
+                        if (testCol) {
+                            select.value = testCol;
+                        }
+                        loadDocuments();
+                    } else {
+                        const opt = document.createElement('option');
+                        opt.innerText = "Creando colección...";
+                        select.appendChild(opt);
+                    }
+                });
+        }
+
+        function deleteCollection() {
+            const select = document.getElementById('collection-select');
+            const name = select.value;
+            if (!name) return;
+            if (!confirm(`¿Deseas vaciar/reiniciar la colección '${name}'?`)) return;
+
+            fetch(`/api/collections/${name}`, { method: 'DELETE' })
+                .then(() => {
+                    // Create collection empty again
+                    fetch('/api/collections', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({name: name})
+                    }).then(() => {
+                        loadCollections();
+                    });
+                });
+        }
+
+        function fillPreset(step, text) {
+            if (step === 1) {
+                document.getElementById('text-to-embed').value = text;
+            } else if (step === 2) {
+                document.getElementById('text-to-insert').value = text;
+            }
+        }
+
+        function simulateSandbox() {
+            const val = document.getElementById('sandbox-input').value.trim().toLowerCase();
+            if (!val) return;
+
+            const qPoint = document.getElementById('query-sandbox-point');
+            qPoint.style.display = 'block';
+            qPoint.innerText = '🎯 ' + val;
+
+            // Simple rules to project concepts semantic coordinates on 2D sandbox
+            let x = 50;
+            let y = 50;
+
+            if (val.includes('perro') || val.includes('cachorro') || val.includes('mascota') || val.includes('perrito')) {
+                x = 22 + (Math.random() * 8 - 4);
+                y = 28 + (Math.random() * 8 - 4);
+            } else if (val.includes('gato') || val.includes('felino') || val.includes('gatito') || val.includes('tigre')) {
+                x = 35 + (Math.random() * 12 - 6);
+                y = 45 + (Math.random() * 12 - 6);
+            } else if (val.includes('auto') || val.includes('carro') || val.includes('camion') || val.includes('moto') || val.includes('vehiculo')) {
+                x = 78 + (Math.random() * 8 - 4);
+                y = 80 + (Math.random() * 8 - 4);
+            } else {
+                // If it is something random, place it in the middle with a nice offset
+                x = 50 + (Math.random() * 30 - 15);
+                y = 55 + (Math.random() * 30 - 15);
+            }
+
+            qPoint.style.left = x + '%';
+            qPoint.style.top = y + '%';
+        }
+
+        function getEmbeddingPreview() {
+            const text = document.getElementById('text-to-embed').value.trim();
+            if (!text) return;
+
+            fetch('/api/embed', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({text: text})
+            })
+            .then(r => r.json())
+            .then(data => {
+                const section = document.getElementById('embedding-preview-section');
+                section.style.display = 'block';
+                const box = document.getElementById('vector-preview-box');
+                const formatted = data.embedding.map(n => n.toFixed(4)).join(', ');
+                box.innerText = `[${formatted}, ...]`;
+                
+                // Highlight step 2 card
+                document.getElementById('step-2-card').classList.add('active-step');
+            });
+        }
+
+        function insertDocument() {
+            const select = document.getElementById('collection-select');
+            const col = select.value;
+            const text = document.getElementById('text-to-insert').value.trim();
+            if (!text || !col) return;
+
+            fetch('/api/insert', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({collection_name: col, text: text})
+            })
+            .then(r => r.json())
+            .then(() => {
+                document.getElementById('text-to-insert').value = '';
+                loadDocuments();
+                
+                // Highlight step 3 card
+                document.getElementById('step-3-card').classList.add('active-step');
+            });
+        }
+
+        function loadDocuments() {
+            const col = document.getElementById('collection-select').value;
+            if (!col || col === "Creando colección...") return;
+
+            fetch(`/api/documents/${col}`)
+                .then(r => r.json())
+                .then(data => {
+                    const list = document.getElementById('saved-docs-list');
+                    list.innerHTML = '';
+                    if (data.documents && data.documents.length > 0) {
+                        data.documents.forEach(doc => {
+                            const item = document.createElement('div');
+                            item.className = 'doc-item';
+                            item.innerHTML = `<span class="doc-text">${doc.text}</span>`;
+                            list.appendChild(item);
+                        });
+                        // Plot standard points
+                        generateInitialPlot(data.documents);
+                    } else {
+                        list.innerHTML = '<div style="color: var(--text-muted); font-size: 0.8rem; text-align: center; padding: 1rem 0;">La colección de pruebas está vacía. ¡Agrega tu primer texto arriba!</div>';
+                        document.getElementById('plotly-chart').innerHTML = '<div style="color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 10rem 0;">Agrega documentos para visualizar el espacio vectorial</div>';
+                    }
+                });
+        }
+
+        function generateInitialPlot(docs) {
+            const x = [];
+            const y = [];
+            const z = [];
+            const labels = [];
+            docs.forEach((doc, idx) => {
+                x.push(Math.sin(idx * 1.5) * 4);
+                y.push(Math.cos(idx * 1.5) * 4);
+                z.push(idx % 2 === 0 ? 2 : -2);
+                labels.push(doc.text);
+            });
+            drawPlotly([{x, y, z, labels, is_query: false}], '3d');
+        }
+
+        function searchSemantic() {
+            const col = document.getElementById('collection-select').value;
+            const query = document.getElementById('search-query').value.trim();
+            if (!col || !query) return;
+
+            fetch('/api/search', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({collection_name: col, query_text: query, limit: 4})
+            })
+            .then(r => r.json())
+            .then(data => {
+                const list = document.getElementById('search-results-list');
+                list.innerHTML = '';
+
+                if (data.hits && data.hits.length > 0) {
+                    data.hits.forEach(hit => {
+                        const scorePct = Math.max(0, hit.score * 100).toFixed(0);
+                        const item = document.createElement('div');
+                        item.className = 'hit-item';
+                        item.innerHTML = `
+                            <div class="hit-content">
+                                <div class="hit-text">"${hit.text}"</div>
+                            </div>
+                            <div class="hit-score-container">
+                                <span class="gauge-score">${scorePct}%</span>
+                                <div class="gauge-bar-outer">
+                                    <div class="gauge-bar-inner" style="width: ${scorePct}%"></div>
+                                </div>
+                            </div>
+                        `;
+                        list.appendChild(item);
+                    });
+                } else {
+                    list.innerHTML = '<div style="color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 2rem 0;">No se encontraron similitudes</div>';
+                }
+
+                lastProjections2D = data.projections_2d;
+                lastProjections3D = data.projections_3d;
+                renderVisualisation();
+            });
+        }
+
+        function switchPlotMode(mode) {
+            currentPlotMode = mode;
+            renderVisualisation();
+        }
+
+        function renderVisualisation() {
+            const list = currentPlotMode === '3d' ? lastProjections3D : lastProjections2D;
+            if (list.length === 0) return;
+
+            const docs = list.filter(p => !p.is_query);
+            const query = list.find(p => p.is_query);
+
+            const series = [];
+            if (docs.length > 0) {
+                series.push({
+                    x: docs.map(d => d.x),
+                    y: docs.map(d => d.y),
+                    z: currentPlotMode === '3d' ? docs.map(d => d.z) : null,
+                    labels: docs.map(d => d.label),
+                    is_query: false
+                });
+            }
+            if (query) {
+                series.push({
+                    x: [query.x],
+                    y: [query.y],
+                    z: currentPlotMode === '3d' ? [query.z] : null,
+                    labels: [query.label],
+                    is_query: true
+                });
+            }
+            drawPlotly(series, currentPlotMode);
+        }
+
+        function drawPlotly(series, type) {
+            const plotlyData = [];
+
+            series.forEach(s => {
+                if (type === '3d') {
+                    plotlyData.push({
+                        x: s.x,
+                        y: s.y,
+                        z: s.z,
+                        text: s.labels,
+                        mode: 'markers+text',
+                        type: 'scatter3d',
+                        name: s.is_query ? 'Tu Búsqueda (Query)' : 'Documentos Guardados',
+                        textposition: 'top center',
+                        textfont: {
+                            color: '#e2e8f0',
+                            size: 10
+                        },
+                        marker: {
+                            size: s.is_query ? 12 : 8,
+                            color: s.is_query ? '#06b6d4' : '#8b5cf6',
+                            symbol: s.is_query ? 'diamond' : 'circle',
+                            opacity: 0.9,
+                            line: { color: '#ffffff', width: 1 }
+                        }
+                    });
+                } else {
+                    plotlyData.push({
+                        x: s.x,
+                        y: s.y,
+                        text: s.labels,
+                        mode: 'markers+text',
+                        type: 'scatter',
+                        name: s.is_query ? 'Tu Búsqueda (Query)' : 'Documentos Guardados',
+                        textposition: 'top center',
+                        textfont: {
+                            color: '#e2e8f0',
+                            size: 11
+                        },
+                        marker: {
+                            size: s.is_query ? 14 : 10,
+                            color: s.is_query ? '#06b6d4' : '#8b5cf6',
+                            symbol: s.is_query ? 'diamond' : 'circle',
+                            opacity: 0.9,
+                            line: { color: '#ffffff', width: 1 }
+                        }
+                    });
+                }
+            });
+
+            const layout = {
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                margin: { l: 0, r: 0, b: 0, t: 0 },
+                showlegend: true,
+                legend: { x: 0, y: 1, font: { color: '#f3f4f6', size: 10 } },
+                scene: {
+                    xaxis: { gridcolor: 'rgba(255,255,255,0.05)', tickfont: {color: '#94a3b8'} },
+                    yaxis: { gridcolor: 'rgba(255,255,255,0.05)', tickfont: {color: '#94a3b8'} },
+                    zaxis: { gridcolor: 'rgba(255,255,255,0.05)', tickfont: {color: '#94a3b8'} }
+                },
+                xaxis: { gridcolor: 'rgba(255,255,255,0.05)', tickfont: {color: '#94a3b8'} },
+                yaxis: { gridcolor: 'rgba(255,255,255,0.05)', tickfont: {color: '#94a3b8'} }
+            };
+
+            Plotly.newPlot('plotly-chart', plotlyData, layout, {responsive: true});
+        }
+    </script>
+</body>
+</html>

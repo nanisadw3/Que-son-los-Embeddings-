@@ -1,0 +1,5 @@
+flask
+qdrant-client
+sentence-transformers
+numpy
+scikit-learn
